@@ -195,6 +195,12 @@ export function migrateEvening(e) {
   // options. The card still needs both: it is what shows before anything is
   // picked, and what a build without options support runs instead.
   e.exercises = e.exercises.map(ex => {
+    // Sides written without a duration (by hand or by an AI) give the card
+    // and its options their total.
+    if (ex && validSides(ex.sides) && !isLength(ex.duration)) ex = { ...ex, duration: ex.sides[0] + ex.sides[1] };
+    if (Array.isArray(ex?.options) && ex.options.some(o => validSides(o?.sides) && !isLength(o?.duration))) {
+      ex = { ...ex, options: ex.options.map(o => validSides(o?.sides) && !isLength(o.duration) ? { ...o, duration: o.sides[0] + o.sides[1] } : o) };
+    }
     if (ex?.variableLength && isChoiceCard(ex)) {
       const { variableLength, maxDuration, ...rest } = ex;
       ex = rest;
@@ -240,6 +246,36 @@ export const VARIABLE_MIN = 60;
 export const VARIABLE_MAX = 30 * 60;
 const VARIABLE_STEP = 60;
 
+// ── Uneven sides ──
+//
+// A bilateral card splits its time evenly unless it carries `sides`: the two
+// lengths in seconds, first side then second. They are read as a proportion
+// of the card's duration — normally their sum — so a variable-length card or
+// an option with its own duration keeps the same split at any length.
+// `sideNames` optionally names them ("Right", "Left") on the card and in the
+// switch cue; without it they stay "Side 1" and "Side 2".
+const isLength = (n) => typeof n === "number" && n > 0;
+const validSides = (v) => Array.isArray(v) && v.length === 2 && v.every(isLength);
+
+export function hasUnevenSides(ex) {
+  return !!ex?.bilateral && validSides(ex.sides);
+}
+
+// Seconds on each side for the card as it will run: [first, second].
+export function sideLengths(ex) {
+  if (!ex?.bilateral) return null;
+  const total = ex.duration;
+  if (!hasUnevenSides(ex)) { const second = Math.floor(total / 2); return [total - second, second]; }
+  const [a, b] = ex.sides;
+  const first = Math.round(total * a / (a + b));
+  return [first, total - first];
+}
+
+export function sideNames(ex) {
+  const n = ex?.sideNames;
+  return Array.isArray(n) && n.length === 2 && n.every(x => typeof x === "string" && x.trim()) ? n : null;
+}
+
 export function isVariableCard(ex) {
   return !!ex?.variableLength && !isChoiceCard(ex);
 }
@@ -274,6 +310,8 @@ export function resolveExercise(ex, choiceIndex) {
     timing: opt.timing ?? ex.timing,
     // A tip written on the card covers every option; an option's own wins.
     // An empty string counts as unset, as the builder leaves one behind.
+    sides: opt.sides ?? ex.sides,
+    sideNames: opt.sideNames ?? ex.sideNames,
     subtitle: opt.subtitle || ex.subtitle,
     note: opt.note || ex.note,
     choiceTitle: ex.title,
@@ -578,6 +616,8 @@ function validateBody(kind, b) {
       for (const key of ["subtitle", "note"]) {
         if (ex[key] != null && typeof ex[key] !== "string") return `${where} has a ${key} that is not text`;
       }
+      if (ex.sides != null && !validSides(ex.sides)) return `${where} has sides that are not two lengths in seconds`;
+      if (ex.sideNames != null && !(Array.isArray(ex.sideNames) && ex.sideNames.length === 2 && ex.sideNames.every(n => typeof n === "string"))) return `${where} has sideNames that are not two names`;
       if (ex.variableLength != null && typeof ex.variableLength !== "boolean") return `${where} has a variableLength that is not true or false`;
       if (ex.maxDuration != null && !(typeof ex.maxDuration === "number" && ex.maxDuration > 0)) return `${where} has no valid maxDuration (seconds)`;
       if (ex.options != null) {
@@ -585,7 +625,7 @@ function validateBody(kind, b) {
         // migrateEvening gives a card without a duration its first option's,
         // so one timed option is enough for the rest to inherit from.
         const timed = (n) => typeof n === "number" && n > 0;
-        const cardDuration = timed(ex.duration) || ex.options.some(o => timed(o?.duration));
+        const cardDuration = timed(ex.duration) || validSides(ex.sides) || ex.options.some(o => timed(o?.duration) || validSides(o?.sides));
         for (const [i, opt] of ex.options.entries()) {
           const at = `${where} option ${i + 1}`;
           if (!opt || typeof opt !== "object") return `${at} is not an object`;
@@ -594,13 +634,15 @@ function validateBody(kind, b) {
             if (opt[key] != null && typeof opt[key] !== "string") return `${at} has a ${key} that is not text`;
           }
           if (!Array.isArray(opt.steps)) return `${at} has no steps list`;
-          const ownDuration = typeof opt.duration === "number" && opt.duration > 0;
+          if (opt.sides != null && !validSides(opt.sides)) return `${at} has sides that are not two lengths in seconds`;
+          if (opt.sideNames != null && !(Array.isArray(opt.sideNames) && opt.sideNames.length === 2 && opt.sideNames.every(n => typeof n === "string"))) return `${at} has sideNames that are not two names`;
+          const ownDuration = (typeof opt.duration === "number" && opt.duration > 0) || validSides(opt.sides);
           if (opt.duration != null && !ownDuration) return `${at} has no valid duration (seconds)`;
           if (!ownDuration && !cardDuration) return `${at} has no duration, and neither does its card`;
         }
         if (ex.options.length) continue;
       }
-      if (typeof ex.duration !== "number" || ex.duration <= 0) return `${where} has no valid duration (seconds)`;
+      if ((typeof ex.duration !== "number" || ex.duration <= 0) && !validSides(ex.sides)) return `${where} has no valid duration (seconds)`;
       if (!Array.isArray(ex.steps)) return `${where} has no steps list`;
     }
   }
@@ -714,7 +756,10 @@ export function presetSchemaText(kind) {
 // (seconds, at most 1800 = 30 min). duration is the default it starts at.
 // subtitle and note (optional text, on a card or an option): a short line under
 // the title, and a tip shown after the steps. An option without its own uses
-// the card's.`;
+// the card's.
+// sides (optional, bilateral only): [first, second] in seconds for an uneven
+// split, e.g. [90, 45]; duration is their total. sideNames: ["Right", "Left"]
+// names the sides on the card and in the switch cue.`;
   const example = kind === "work"
     ? { name: "Busy day", phases: d.phases, durations: d.durations, microEnabled: d.microEnabled,
         loopsUntilShort: d.loopsUntilShort, setsUntilLong: d.setsUntilLong,
@@ -729,7 +774,8 @@ export function presetSchemaText(kind) {
           id: 3, section: "Floor", title: "Hip opener — pick one", timing: "90 sec per side", duration: 180, bilateral: true,
           steps: [],
           options: [
-            { title: "Lizard Pose", timing: "90 sec per side", duration: 180, bilateral: true,
+            { title: "Lizard Pose", timing: "Right 100 sec · Left 80 sec", duration: 180, bilateral: true,
+              sides: [100, 80], sideNames: ["Right", "Left"],
               steps: ["Low lunge with front foot outside the hand", "Sink hips toward the floor"] },
             { title: "Reclined Hero", timing: "2 min", duration: 120, bilateral: false,
               steps: ["Kneel, sit back between the heels", "Lower onto forearms or the floor, only as far as is comfortable"] },

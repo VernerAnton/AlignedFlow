@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { computeSectionColors, getActivePreset, patchPreset, nextId, DEFAULT_CONFIG, isChoiceCard, resolveExercise, isVariableCard, variableMax, VARIABLE_MIN, VARIABLE_MAX } from "./dataStore";
+import { computeSectionColors, getActivePreset, patchPreset, nextId, DEFAULT_CONFIG, isChoiceCard, resolveExercise, isVariableCard, variableMax, VARIABLE_MIN, VARIABLE_MAX, hasUnevenSides, sideLengths, sideNames } from "./dataStore";
 import PresetBar from "./PresetBar";
 import VersionStamp from "./VersionStamp";
 import SyncPanel from "./SyncPanel";
@@ -361,7 +361,7 @@ function CardEditor({ ex, sections, onUpdate, onDelete }) {
       {!choice && !variable && (
         <div style={{ display: "flex", gap: "0.5rem" }}>
           <div style={{ flex: 1 }}>
-            <label style={labelStyle}>Duration (sec)</label>
+            <label style={labelStyle}>{hasUnevenSides(ex) ? "Total (sec)" : "Duration (sec)"}</label>
             <DurationInput value={ex.duration} onChange={val => onUpdate({ duration: val })} />
           </div>
           <div style={{ flex: 1 }}>
@@ -382,6 +382,7 @@ function CardEditor({ ex, sections, onUpdate, onDelete }) {
           </label>
         )}
       </div>
+      {!choice && <SidesControls item={ex} onPatch={onUpdate} max={variable ? variableMax(ex) : null} />}
       {/* One question per card when it comes up: a choice card can't also be
           variable length, so each checkbox only shows while the other is off. */}
       {!variable && (
@@ -441,6 +442,7 @@ function CardEditor({ ex, sections, onUpdate, onDelete }) {
                         <input type="checkbox" checked={!!r.bilateral} onChange={e => updateOption(i, { bilateral: e.target.checked })} />
                         <span style={{ fontSize: "0.68rem", color: "#999" }}>Bilateral</span>
                       </label>
+                      <SidesControls item={r} onPatch={patch => updateOption(i, patch)} max={null} />
                       <div>
                         <label style={labelStyle}>Steps</label>
                         <StepList steps={r.steps} onChange={steps => updateOption(i, { steps })} />
@@ -469,6 +471,57 @@ function CardEditor({ ex, sections, onUpdate, onDelete }) {
       </div>
 
       <button onClick={onDelete} style={{ ...btnDanger, alignSelf: "flex-start", marginTop: "0.3rem" }}>DELETE EXERCISE</button>
+    </div>
+  );
+}
+
+// A bilateral card's extras: an uneven split, and names for the two sides.
+// The side fields show what each side comes to at the card's current length,
+// and editing one sets the total to their sum — clamped to the slider range
+// on a variable card (`max` set), whose − / + then keep this proportion.
+const SIDE_NAME_PRESETS = { "": null, "Right,Left": ["Right", "Left"], "Left,Right": ["Left", "Right"] };
+
+function SidesControls({ item, onPatch, max }) {
+  if (!item.bilateral) return null;
+  const uneven = hasUnevenSides(item);
+  const names = sideNames(item);
+  const [n1, n2] = names ?? ["Side 1", "Side 2"];
+  const [a, b] = sideLengths(item);
+  const namesKey = names ? names.join(",") : "";
+  const setSide = (i, v) => {
+    const sides = i === 0 ? [v, b] : [a, v];
+    const total = sides[0] + sides[1];
+    onPatch({ sides, duration: max ? Math.min(max, Math.max(VARIABLE_MIN, total)) : total });
+  };
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem", padding: "0.45rem 0.55rem", border: "1px solid rgba(255,255,255,0.06)", borderRadius: 6 }}>
+      <div style={{ display: "flex", gap: "0.9rem", alignItems: "center", flexWrap: "wrap" }}>
+        <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", cursor: "pointer" }}>
+          <input type="checkbox" checked={uneven} onChange={e => onPatch({ sides: e.target.checked ? [a, b] : undefined })} />
+          <span style={{ fontSize: "0.68rem", color: "#999" }}>Different length per side</span>
+        </label>
+        <label style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+          <span style={{ fontSize: "0.58rem", letterSpacing: "0.1em", color: "#555", textTransform: "uppercase" }}>Names</span>
+          <select aria-label="Side names" value={namesKey} onChange={e => onPatch({ sideNames: SIDE_NAME_PRESETS[e.target.value] ?? undefined })} style={{ ...inputStyle, width: "auto", padding: "0.3rem 0.45rem" }}>
+            <option value="">Side 1 / Side 2</option>
+            <option value="Right,Left">Right, then Left</option>
+            <option value="Left,Right">Left, then Right</option>
+            {names && !(namesKey in SIDE_NAME_PRESETS) && <option value={namesKey}>{n1}, then {n2}</option>}
+          </select>
+        </label>
+      </div>
+      {uneven && (
+        <div style={{ display: "flex", gap: "0.5rem" }}>
+          <div style={{ flex: 1 }}>
+            <label style={labelStyle}>{n1} (sec)</label>
+            <DurationInput value={a} onChange={v => setSide(0, v)} />
+          </div>
+          <div style={{ flex: 1 }}>
+            <label style={labelStyle}>{n2} (sec)</label>
+            <DurationInput value={b} onChange={v => setSide(1, v)} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

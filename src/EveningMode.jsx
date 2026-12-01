@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
 import { playPulseTone, playRingTone, playSide2Chime, playExerciseCompleteSound, playExerciseStartSound, playDoneSound, playEndingTick, unlockAudio } from "./sounds";
 import { sendNotification } from "./notifications";
-import { computeSectionColors, isChoiceCard, resolveExercise, isVariableCard, variableMax, stepLength, VARIABLE_MIN } from "./dataStore";
+import { computeSectionColors, isChoiceCard, resolveExercise, isVariableCard, variableMax, stepLength, VARIABLE_MIN, hasUnevenSides, sideLengths, sideNames } from "./dataStore";
 import useWakeLock from "./useWakeLock";
 
 const SWITCH_RING_COUNT = 5;
@@ -25,6 +25,13 @@ function getEffectiveDuration(ex, switchBuffer) {
 
 function getSwitchWindow(ex, switchBuffer) {
   if (!ex.bilateral) return null;
+  // Uneven sides: the switch comes once the first side's time is up, and the
+  // second side's time is what's left after it. An even card keeps the
+  // midpoint arithmetic below, so it lands on exactly the seconds it always has.
+  if (hasUnevenSides(ex)) {
+    const second = sideLengths(ex)[1];
+    return { start: second + switchBuffer, end: second };
+  }
   const eff = getEffectiveDuration(ex, switchBuffer);
   const midpoint = Math.floor(eff / 2);
   return {
@@ -196,6 +203,16 @@ function fmtLength(secs) {
   return r ? `${m}:${String(r).padStart(2, "0")} min` : `${m} min`;
 }
 
+// " · Right 1:30 · Left 0:45" for an uneven card, " · both sides" for an even
+// one — the variable card's length line, which shows what the split comes to.
+function sidesSummary(ex) {
+  if (!hasUnevenSides(ex)) return " · both sides";
+  const [a, b] = sideLengths(ex);
+  const [n1, n2] = sideNames(ex) ?? ["Side 1", "Side 2"];
+  const clock = (t) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+  return ` · ${n1} ${clock(a)} · ${n2} ${clock(b)}`;
+}
+
 // `card` is the exercise as written; `ex` is it resolved against any pick.
 // They are the same object for an ordinary card.
 // `maxHeight` is set on the active card only: it is what makes the step list,
@@ -215,7 +232,7 @@ function ExerciseCard({ card, ex, color, sideLabel, totalCount, showOptions, pic
   // A variable card's timing text would go stale the moment its length is
   // changed, so it shows the length itself instead.
   const timing = listing ? `${optionCount} option${optionCount === 1 ? "" : "s"}`
-    : isVariableCard(card) ? `${fmtLength(ex.duration)}${ex.bilateral ? " · both sides" : ""}`
+    : isVariableCard(card) ? `${fmtLength(ex.duration)}${ex.bilateral ? sidesSummary(ex) : ""}`
     : ex.timing;
 
   return (
@@ -1180,7 +1197,7 @@ export default function EveningRoutine({ config, patchPreset, onRuntime }) {
                     ? { max: variableMax(exercises[ci]), onShorter: () => adjustLength(-1), onLonger: () => adjustLength(1) }
                     : null}
                   sideLabel={isCurrent && resolved[ci].bilateral && phase === "exercise"
-                    ? (subPhase === "side1" ? "Side 1" : subPhase === "side2" ? "Side 2" : null)
+                    ? (subPhase === "side1" ? (sideNames(resolved[ci])?.[0] ?? "Side 1") : subPhase === "side2" ? (sideNames(resolved[ci])?.[1] ?? "Side 2") : null)
                     : null
                   }
                 />
@@ -1196,8 +1213,9 @@ export default function EveningRoutine({ config, patchPreset, onRuntime }) {
                   <div style={{
                     fontSize: "0.9rem", letterSpacing: "0.3em", textTransform: "uppercase",
                     fontFamily: "'DM Mono', monospace", color: COLOR, opacity: 0.9,
+                    textAlign: "center", padding: "0 1rem", lineHeight: 1.6,
                   }}>
-                    Switch Sides — {switchSecsLeft}s
+                    {sideNames(curEx) ? `Switch to ${sideNames(curEx)[1]}` : "Switch Sides"} — {switchSecsLeft}s
                   </div>
                 </div>
               )}
