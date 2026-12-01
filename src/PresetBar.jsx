@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import {
   addPreset, duplicatePreset, removePreset, renamePreset, selectPreset,
   getActivePreset, defaultPresetBody, exportPreset, exportBackup,
-  parseImport, presetSchemaText, loadPresets, clearSession,
+  parseImport, presetSchemaText, KIND_LABELS, loadPresets, clearSession,
 } from "./dataStore";
 
 const FONT = "'DM Mono', monospace";
@@ -179,7 +179,7 @@ export default function PresetBar({ kind, store, setStore }) {
           <textarea
             value={paste}
             onChange={e => setPaste(e.target.value)}
-            placeholder={`Paste ${kind} preset JSON here…`}
+            placeholder={`Paste ${KIND_LABELS[kind]} preset JSON here…`}
             spellCheck={false}
             style={{
               background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 6,

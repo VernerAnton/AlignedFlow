@@ -265,3 +265,56 @@ describe('variable-length cards', () => {
     expect(screen.queryByText(/Choice card — pick one move/)).toBeNull()
   })
 })
+
+describe('subtitle and note', () => {
+  const choiceCard = { ...lizard, title: 'Hip opener', subtitle: 'Pick one', note: 'Breathe.', options: [
+    { title: 'Pigeon', duration: 60, steps: ['shin'] },
+    { title: 'Hero', duration: 60, steps: ['kneel'], note: 'Own tip' },
+  ] }
+
+  it('carries the new name in the header', () => {
+    renderBuilder()
+    expect(screen.getByText('EveningFlow Builder')).toBeTruthy()
+  })
+
+  it('saves a subtitle and a note on an ordinary card', () => {
+    renderBuilder()
+    open('Plain')
+    fireEvent.change(screen.getByPlaceholderText('Optional — a short line under the title'), { target: { value: 'Easy one' } })
+    fireEvent.change(screen.getByPlaceholderText('Optional — a tip shown after the steps'), { target: { value: 'Go slow' } })
+    expect(savedCard(2)).toMatchObject({ subtitle: 'Easy one', note: 'Go slow' })
+  })
+
+  it('removes the field when it is cleared, rather than saving an empty string', () => {
+    renderBuilder({ exercises: [lizard, { ...plain, subtitle: 'Was here', note: 'Was here too' }] })
+    open('Plain')
+    fireEvent.change(screen.getByDisplayValue('Was here'), { target: { value: '' } })
+    fireEvent.change(screen.getByDisplayValue('Was here too'), { target: { value: '' } })
+    const card = savedCard(2)
+    expect('subtitle' in card && card.subtitle !== undefined).toBe(false)
+    expect('note' in card && card.note !== undefined).toBe(false)
+  })
+
+  it("labels a choice card's note as covering every option", () => {
+    renderBuilder({ exercises: [choiceCard, plain] })
+    open('Hip opener')
+    expect(screen.getByText('Note (for every option)')).toBeTruthy()
+  })
+
+  it("shows the card's text as the placeholder of an option that has none", () => {
+    renderBuilder({ exercises: [choiceCard, plain] })
+    open('Hip opener')                       // option 1 opens by default
+    expect(screen.getByPlaceholderText("Uses the card's: Pick one")).toBeTruthy()
+    expect(screen.getByPlaceholderText("Uses the card's: Breathe.")).toBeTruthy()
+  })
+
+  it("saves an option's own subtitle and note without touching the card's", () => {
+    renderBuilder({ exercises: [choiceCard, plain] })
+    open('Hip opener')
+    fireEvent.change(screen.getByPlaceholderText("Uses the card's: Pick one"), { target: { value: 'Classic' } })
+    fireEvent.change(screen.getByPlaceholderText("Uses the card's: Breathe."), { target: { value: 'Fold slowly' } })
+    const card = savedCard(1)
+    expect(card.options[0]).toMatchObject({ subtitle: 'Classic', note: 'Fold slowly' })
+    expect(card).toMatchObject({ subtitle: 'Pick one', note: 'Breathe.' })
+  })
+})

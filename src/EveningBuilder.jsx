@@ -5,6 +5,7 @@ import VersionStamp from "./VersionStamp";
 import SyncPanel from "./SyncPanel";
 
 const FONT = "'DM Mono', monospace";
+const noteStyle = { background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 6, color: "#f0ece4", fontFamily: FONT, fontSize: "0.78rem", padding: "0.4rem 0.6rem", width: "100%", outline: "none", minHeight: 56, resize: "vertical", lineHeight: 1.5 };
 const inputStyle = { background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 6, color: "#f0ece4", fontFamily: FONT, fontSize: "0.78rem", padding: "0.4rem 0.6rem", width: "100%", outline: "none" };
 const btnSmall = { border: "1px solid rgba(255,255,255,0.15)", background: "transparent", borderRadius: 6, color: "rgba(255,255,255,0.5)", fontFamily: FONT, fontSize: "0.6rem", letterSpacing: "0.08em", cursor: "pointer", padding: "0.3rem 0.55rem" };
 const btnDanger = { ...btnSmall, borderColor: "rgba(200,80,80,0.4)", color: "#c85050" };
@@ -138,7 +139,7 @@ export default function EveningBuilder({ store, setStore, sync, onBack }) {
       <div style={{ position: "sticky", top: 0, zIndex: 20, background: "rgba(15,14,12,0.95)", backdropFilter: "blur(8px)", borderBottom: "1px solid rgba(255,255,255,0.08)", padding: "0.7rem 1rem", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "0.7rem" }}>
           <button onClick={onBack} style={{ ...btnSmall, fontSize: "0.75rem", padding: "0.25rem 0.5rem" }}>‹</button>
-          <span style={{ fontSize: "0.65rem", letterSpacing: "0.15em", textTransform: "uppercase", color: "rgba(255,255,255,0.5)" }}>Evening Builder</span>
+          <span style={{ fontSize: "0.65rem", letterSpacing: "0.15em", textTransform: "uppercase", color: "rgba(255,255,255,0.5)" }}>EveningFlow Builder</span>
         </div>
         <div style={{ display: "flex", gap: "0.5rem" }}>
           <div ref={resetRef} style={{ position: "relative" }}>
@@ -341,6 +342,10 @@ function CardEditor({ ex, sections, onUpdate, onDelete }) {
         <label style={labelStyle}>{choice ? "Heading" : "Title"}</label>
         <input value={ex.title} onChange={e => onUpdate({ title: e.target.value })} style={inputStyle} />
       </div>
+      <div>
+        <label style={labelStyle}>Subtitle</label>
+        <input value={ex.subtitle || ""} placeholder="Optional — a short line under the title" onChange={e => onUpdate({ subtitle: e.target.value || undefined })} style={inputStyle} />
+      </div>
       {variable && (
         <div style={{ display: "flex", gap: "0.8rem" }}>
           <div style={{ flex: 1 }}>
@@ -416,6 +421,12 @@ function CardEditor({ ex, sections, onUpdate, onDelete }) {
                         <label style={labelStyle}>Title</label>
                         <input value={opt.title} onChange={e => updateOption(i, { title: e.target.value })} style={inputStyle} />
                       </div>
+                      {/* The option's own text only: left empty, the card's
+                          shows through, which the placeholder says. */}
+                      <div>
+                        <label style={labelStyle}>Subtitle</label>
+                        <input value={opt.subtitle || ""} placeholder={ex.subtitle ? `Uses the card's: ${ex.subtitle}` : "Optional"} onChange={e => updateOption(i, { subtitle: e.target.value || undefined })} style={inputStyle} />
+                      </div>
                       <div style={{ display: "flex", gap: "0.5rem" }}>
                         <div style={{ flex: 1 }}>
                           <label style={labelStyle}>Duration (sec)</label>
@@ -434,6 +445,10 @@ function CardEditor({ ex, sections, onUpdate, onDelete }) {
                         <label style={labelStyle}>Steps</label>
                         <StepList steps={r.steps} onChange={steps => updateOption(i, { steps })} />
                       </div>
+                      <div>
+                        <label style={labelStyle}>Note</label>
+                        <textarea value={opt.note || ""} placeholder={ex.note ? `Uses the card's: ${ex.note}` : "Optional — a tip shown after the steps"} onChange={e => updateOption(i, { note: e.target.value || undefined })} style={noteStyle} />
+                      </div>
                     </div>
                   )}
                 </div>
@@ -448,6 +463,10 @@ function CardEditor({ ex, sections, onUpdate, onDelete }) {
           <StepList steps={ex.steps} onChange={steps => onUpdate({ steps })} />
         </div>
       )}
+      <div>
+        <label style={labelStyle}>{choice ? "Note (for every option)" : "Note"}</label>
+        <textarea value={ex.note || ""} placeholder="Optional — a tip shown after the steps" onChange={e => onUpdate({ note: e.target.value || undefined })} style={noteStyle} />
+      </div>
 
       <button onClick={onDelete} style={{ ...btnDanger, alignSelf: "flex-start", marginTop: "0.3rem" }}>DELETE EXERCISE</button>
     </div>

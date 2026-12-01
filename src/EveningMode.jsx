@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
 import { playPulseTone, playRingTone, playSide2Chime, playExerciseCompleteSound, playExerciseStartSound, playDoneSound, playEndingTick, unlockAudio } from "./sounds";
 import { sendNotification } from "./notifications";
 import { computeSectionColors, isChoiceCard, resolveExercise, isVariableCard, variableMax, stepLength, VARIABLE_MIN } from "./dataStore";
@@ -98,7 +98,45 @@ const pulseKeyframes = `
   from { opacity: 0; backdrop-filter: blur(0px); -webkit-backdrop-filter: blur(0px); }
   to   { opacity: 1; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 }
+.ev-scroll { scrollbar-width: none; -ms-overflow-style: none; }
+.ev-scroll::-webkit-scrollbar { display: none; }
 `;
+
+// A card's step list scrolls inside the card, scrollbar hidden as on the work
+// card, so these fades are what say there is more above or below.
+function useScrollFades() {
+  const [fades, setFades] = useState({ top: false, bottom: false });
+  const elRef = useRef(null);
+  const observerRef = useRef(null);
+  const update = useCallback(() => {
+    const el = elRef.current;
+    if (!el) return;
+    const top = el.scrollTop > 2;
+    const bottom = el.scrollTop + el.clientHeight < el.scrollHeight - 2;
+    setFades(f => (f.top === top && f.bottom === bottom) ? f : { top, bottom });
+  }, []);
+  const ref = useCallback((el) => {
+    observerRef.current?.disconnect();
+    observerRef.current = null;
+    elRef.current = el;
+    if (!el) return;
+    update();
+    // Size changes — a rotation, a font arriving, the card's height limit
+    // moving — change whether there is more to see without any scrolling.
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(update);
+      ro.observe(el);
+      if (el.firstElementChild) ro.observe(el.firstElementChild);
+      observerRef.current = ro;
+    }
+  }, [update]);
+  return { ref, onScroll: update, fades };
+}
+
+const scrollFade = (edge) => ({
+  position: "absolute", left: 0, right: 0, [edge]: 0, height: 28, pointerEvents: "none",
+  background: `linear-gradient(to ${edge === "top" ? "bottom" : "top"}, rgba(15,14,12,0.96), rgba(15,14,12,0))`,
+});
 
 function SwitchRings({ switchSecsLeft, color, cardRect, isMobile, railW }) {
   // Only show rings in the last SWITCH_RING_COUNT seconds
@@ -160,7 +198,10 @@ function fmtLength(secs) {
 
 // `card` is the exercise as written; `ex` is it resolved against any pick.
 // They are the same object for an ordinary card.
-function ExerciseCard({ card, ex, color, sideLabel, totalCount, showOptions, picked, onPick, lengthControl }) {
+// `maxHeight` is set on the active card only: it is what makes the step list,
+// not the whole card, give way when the content is taller than the screen.
+function ExerciseCard({ card, ex, color, sideLabel, totalCount, showOptions, picked, onPick, lengthControl, compact, maxHeight }) {
+  const scroll = useScrollFades();
   const choice = isChoiceCard(card);
   const optionCount = choice ? card.options.length : 0;
   const isPicked = choice && picked != null && !!card.options[picked];
@@ -169,6 +210,8 @@ function ExerciseCard({ card, ex, color, sideLabel, totalCount, showOptions, pic
   // A choice card shows its heading and the moves to pick from until one is
   // running; after that it reads as that move, with the heading kept above it.
   const title = listing ? card.title : ex.title;
+  const subtitle = listing ? card.subtitle : ex.subtitle;
+  const note = listing ? card.note : ex.note;
   // A variable card's timing text would go stale the moment its length is
   // changed, so it shows the length itself instead.
   const timing = listing ? `${optionCount} option${optionCount === 1 ? "" : "s"}`
@@ -176,11 +219,13 @@ function ExerciseCard({ card, ex, color, sideLabel, totalCount, showOptions, pic
     : ex.timing;
 
   return (
-    <div style={{ height: "100%", display: "flex", flexDirection: "column", padding: "1.4rem 1.4rem 1.1rem", overflow: "hidden" }}>
+    <div style={{ display: "flex", flexDirection: "column", maxHeight, padding: compact ? "1.25rem 1.15rem 1.1rem" : "1.75rem 1.75rem 1.5rem", overflow: "hidden" }}>
       <div style={{ flexShrink: 0, marginBottom: "0.85rem" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "0.4rem" }}>
-          <span style={{ fontSize: "0.6rem", letterSpacing: "0.16em", textTransform: "uppercase", color: color, fontFamily: "'DM Mono', monospace" }}>{ex.section}</span>
-          <div style={{ display: "flex", alignItems: "baseline", gap: "0.5rem" }}>
+        {/* The section name takes the free space and wraps; the side label and
+            counter never shrink, so a long section can't push them off. */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.75rem", marginBottom: "0.4rem" }}>
+          <span style={{ flex: "1 1 auto", minWidth: 0, overflowWrap: "anywhere", lineHeight: 1.5, fontSize: "0.6rem", letterSpacing: "0.16em", textTransform: "uppercase", color: color, fontFamily: "'DM Mono', monospace" }}>{ex.section}</span>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexShrink: 0, whiteSpace: "nowrap", lineHeight: 1.5 }}>
             {sideLabel && (
               <span style={{
                 fontSize: "0.5rem", letterSpacing: "0.12em", textTransform: "uppercase",
@@ -200,6 +245,7 @@ function ExerciseCard({ card, ex, color, sideLabel, totalCount, showOptions, pic
           </div>
         )}
         <div style={{ fontSize: "1.1rem", color: "#f0ece4", fontFamily: "Georgia, serif", lineHeight: 1.25, marginBottom: "0.35rem" }}>{title}</div>
+        {subtitle && <div style={{ fontSize: "0.7rem", fontFamily: "'DM Mono', monospace", color: "rgba(255,255,255,0.42)", letterSpacing: "0.03em", lineHeight: 1.5, marginBottom: "0.3rem" }}>{subtitle}</div>}
         <div style={{ fontSize: "0.63rem", fontFamily: "'DM Mono', monospace", color: `${color}bb`, letterSpacing: "0.05em" }}>{timing}</div>
       </div>
       <div style={{ height: 1, background: "rgba(255,255,255,0.06)", marginBottom: "0.85rem", flexShrink: 0 }} />
@@ -213,7 +259,9 @@ function ExerciseCard({ card, ex, color, sideLabel, totalCount, showOptions, pic
           <button aria-label="Longer" onClick={lengthControl.onLonger} disabled={ex.duration >= lengthControl.max} style={stepperBtn(color, ex.duration >= lengthControl.max)}>+</button>
         </div>
       )}
-      <div style={{ flex: 1, overflow: "auto" }}>
+      <div style={{ position: "relative", flex: "1 1 auto", minHeight: 0, display: "flex", flexDirection: "column" }}>
+      <div ref={scroll.ref} onScroll={scroll.onScroll} className="ev-scroll" data-steps style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}>
+        <div>
         {listing ? (
           <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
             {card.options.map((opt, i) => {
@@ -246,13 +294,24 @@ function ExerciseCard({ card, ex, color, sideLabel, totalCount, showOptions, pic
             })}
           </div>
         ) : (
+          // Numbered the way the work card's steps are, so a place in the
+          // list survives looking away mid-stretch.
           ex.steps.map((step, i) => (
-            <div key={i} style={{ display: "flex", gap: "0.7rem", alignItems: "flex-start", marginBottom: "0.48rem" }}>
-              <div style={{ width: 8, height: 8, background: `${color}55`, transform: "rotate(45deg)", flexShrink: 0, marginTop: "0.37rem" }} />
-              <span style={{ fontSize: "0.83rem", color: "#ccc8be", lineHeight: 1.65 }}>{step}</span>
+            <div key={i} style={{ display: "flex", gap: "0.8rem", alignItems: "flex-start", marginBottom: "0.5rem" }}>
+              <div style={{ width: 20, height: 20, borderRadius: "50%", background: `${color}22`, border: `1px solid ${color}55`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "0.65rem", color, flexShrink: 0, fontFamily: "'DM Mono', monospace", marginTop: "0.1rem" }}>{i + 1}</div>
+              <span style={{ fontSize: "0.85rem", color: "#ccc8be", lineHeight: 1.65 }}>{step}</span>
             </div>
           ))
         )}
+        {note && (
+          <div data-note style={{ marginTop: "0.85rem", padding: "0.7rem 0.9rem", background: "rgba(255,255,255,0.03)", borderRadius: 4, borderLeft: `2px solid ${color}44`, fontSize: "0.77rem", color: "#8a867e", lineHeight: 1.7, fontStyle: "italic" }}>
+            {note}
+          </div>
+        )}
+        </div>
+      </div>
+      {scroll.fades.top && <div data-fade="top" style={scrollFade("top")} />}
+      {scroll.fades.bottom && <div data-fade="bottom" style={scrollFade("bottom")} />}
       </div>
     </div>
   );
@@ -282,7 +341,9 @@ export default function EveningRoutine({ config, patchPreset, onRuntime }) {
   const railW = isMobile ? 44 : 52;
 
   const PEEK_STRIP = isMobile ? 72 : 58;       // how much prev/next card shows
-  const TOP_INSET = isMobile ? 16 : PEEK_STRIP + 10;  // less top padding on mobile
+  // Clears the mode switcher pinned to the top of the screen, which on a phone
+  // sat over the card's section and title.
+  const TOP_INSET = isMobile ? 56 : PEEK_STRIP + 10;
   const BTN_CLEARANCE = 90;                      // space for floating controls
   const BOT_INSET = PEEK_STRIP + BTN_CLEARANCE;  // space reserved at bottom
   const containerH = windowH;
@@ -494,6 +555,27 @@ export default function EveningRoutine({ config, patchPreset, onRuntime }) {
       if (interval) clearInterval(interval);
     };
   }, [index, subPhase, phase, curPick, showLength]);
+
+  // Re-measure whenever the active card changes size for any reason — a
+  // rotation re-wrapping its text, the height limit moving with the window —
+  // not only when the card itself changes. Still skipped while switching
+  // sides, for the same reflow jitter as above.
+  const subPhaseRef = useRef(subPhase);
+  subPhaseRef.current = subPhase;
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (subPhaseRef.current === "switching") return;
+      const h = el.offsetHeight;
+      setMeasuredH(prev => (Math.abs(prev - h) < 1 ? prev : h));
+      const r = el.getBoundingClientRect();
+      setCardRect({ top: r.top, left: r.left, width: r.width, height: r.height });
+      cardRectRef.current = { top: r.top, left: r.left, width: r.width, height: r.height };
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [index]);
   useEffect(() => { phaseRef.current = phase; }, [phase]);
 
 
@@ -1030,6 +1112,16 @@ export default function EveningRoutine({ config, patchPreset, onRuntime }) {
           const isCountingIn = isCurrent && transitionCountdown > 0;
           const isCued = isSwitching || isStarting || isCountingIn;
 
+          // The peeking cards fade out toward the screen edge instead of
+          // running on under the controls (next) or the mode switcher
+          // (previous). The previous card's fade waits for the slide to end:
+          // masking it as it leaves would cut it off mid-move.
+          const peekMask = rel > 0
+            ? `linear-gradient(to bottom, #000 0, #000 ${PEEK_STRIP - 14}px, transparent ${PEEK_STRIP + 14}px)`
+            : rel < 0 && !isTransitioning
+              ? `linear-gradient(to top, #000 0, #000 ${PEEK_STRIP / 2}px, transparent ${PEEK_STRIP}px)`
+              : undefined;
+
           return (
             <div key={ci} ref={isCurrent ? cardRef : null} aria-current={isCurrent ? "step" : undefined} style={{
               position: "absolute", top: 0,
@@ -1047,6 +1139,8 @@ export default function EveningRoutine({ config, patchPreset, onRuntime }) {
               // Single overflow property — a sibling overflowY was being clobbered
               // by this shorthand anyway, and React warns on every cue toggle
               overflow: isCued ? "visible" : "hidden",
+              maskImage: peekMask,
+              WebkitMaskImage: peekMask,
             }}>
               {/* Glow overlay — opacity driven by RAF loop, synced to ring dissolves */}
               {isCued && (
@@ -1080,6 +1174,8 @@ export default function EveningRoutine({ config, patchPreset, onRuntime }) {
                   showOptions={isCurrent && showOptions}
                   picked={choices[exercises[ci].id]}
                   onPick={isCurrent && showOptions ? pickOption : null}
+                  compact={isMobile}
+                  maxHeight={isCurrent ? MAX_CARD_H - 2 : undefined}
                   lengthControl={isCurrent && showLength
                     ? { max: variableMax(exercises[ci]), onShorter: () => adjustLength(-1), onLonger: () => adjustLength(1) }
                     : null}

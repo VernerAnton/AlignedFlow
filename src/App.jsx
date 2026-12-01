@@ -340,8 +340,8 @@ export default function App() {
           )}
 
           {[
-            { id: 'work',    label: 'WORK'    },
-            { id: 'evening', label: 'EVENING' },
+            { id: 'work',    label: 'WORKFLOW'    },
+            { id: 'evening', label: 'EVENINGFLOW' },
             { id: 'edit',    label: 'EDIT'    },
           ].map(({ id, label }) => {
             const isMode = id !== 'edit'
@@ -362,13 +362,16 @@ export default function App() {
                 else switchMode(id)
               }}
               style={{
-                padding: '0.42rem 0.95rem',
+                // Tighter on a phone, and tighter again on the smallest ones:
+                // with the task segment showing, the WORKFLOW / EVENINGFLOW
+                // labels otherwise run off the screen.
+                padding: width < 360 ? '0.42rem 0.55rem' : isNarrow ? '0.42rem 0.7rem' : '0.42rem 0.95rem',
                 border: 'none',
                 background: menu?.kind === id ? 'rgba(255,255,255,0.06)' : 'transparent',
                 cursor: id === mode && id !== 'edit' ? 'pointer' : id === mode ? 'default' : 'pointer',
                 fontFamily: "'DM Mono', monospace",
                 fontSize: '0.6rem',
-                letterSpacing: '0.14em',
+                letterSpacing: width < 360 ? '0.08em' : '0.14em',
                 color: id === 'edit' ? 'rgba(255,255,255,0.35)'
                   : id === mode ? MODE_TEXT : 'rgba(255,255,255,0.22)',
                 borderLeft: id === 'edit' ? '1px solid rgba(255,255,255,0.1)' : 'none',
@@ -440,7 +443,7 @@ function PresetMenu({ kind, left, store, isCurrentMode, onPick, onEdit, onPointe
         fontFamily: "'DM Mono', monospace",
       }}>
         <div style={{ fontSize: '0.5rem', letterSpacing: '0.14em', color: '#4a4640', padding: '0.15rem 0.75rem 0.35rem' }}>
-          {kind === 'work' ? 'WORK PRESETS' : 'EVENING PRESETS'}
+          {kind === 'work' ? 'WORKFLOW PRESETS' : 'EVENINGFLOW PRESETS'}
         </div>
         {ordered.map(p => {
           const isActive = p.id === store.activeId && isCurrentMode

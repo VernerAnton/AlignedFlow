@@ -100,7 +100,7 @@ export default function PomodoroBuilder({ store, setStore, sync, onBack }) {
       <div style={{ position: "sticky", top: 0, zIndex: 20, background: "rgba(15,14,12,0.95)", backdropFilter: "blur(8px)", borderBottom: "1px solid rgba(255,255,255,0.08)", padding: "0.7rem 1rem", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "0.7rem" }}>
           <button onClick={onBack} style={{ ...btnSmall, fontSize: "0.75rem", padding: "0.25rem 0.5rem" }}>‹</button>
-          <span style={{ fontSize: "0.65rem", letterSpacing: "0.15em", textTransform: "uppercase", color: "rgba(255,255,255,0.5)" }}>Work Builder</span>
+          <span style={{ fontSize: "0.65rem", letterSpacing: "0.15em", textTransform: "uppercase", color: "rgba(255,255,255,0.5)" }}>WorkFlow Builder</span>
         </div>
         <div style={{ display: "flex", gap: "0.5rem" }}>
           <div ref={resetRef} style={{ position: "relative" }}>

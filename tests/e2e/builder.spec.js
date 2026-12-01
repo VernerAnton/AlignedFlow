@@ -34,7 +34,7 @@ test('a choice card built in the builder runs, and survives a reload', async ({ 
   await expect(current(page)).toContainText('Alpha · option 2 of 2', { timeout: 7000 })
 
   await page.reload()
-  await page.getByRole('button', { name: 'EVENING', exact: true }).click()
+  await page.getByRole('button', { name: 'EVENINGFLOW', exact: true }).click()
   await expect(primary(page)).toHaveCount(1)
   await expect(current(page)).toContainText('2 options')
   await expect(page.getByRole('button', { name: /Bravo opt/ })).toBeVisible()
@@ -52,7 +52,7 @@ test('a preset with choice cards imports through the JSON box', async ({ page })
       { title: 'Hero', steps: ['kneel'] },
     ] }],
   }
-  await page.getByPlaceholder(/Paste evening preset JSON/).fill(JSON.stringify(preset))
+  await page.getByPlaceholder(/Paste EveningFlow preset JSON/).fill(JSON.stringify(preset))
   await page.getByRole('button', { name: 'IMPORT PASTED' }).click()
   const all = await page.evaluate(() => JSON.parse(localStorage.getItem('alignedflow-evening-presets')).presets)
   const imported = all.find(p => p.name === 'Imported choice')
@@ -68,7 +68,7 @@ test('a broken option is refused with a readable message', async ({ page }) => {
   await page.getByRole('button', { name: 'EDIT', exact: true }).click()
   await page.getByRole('button', { name: 'JSON' }).click()
   const bad = { sections: start.sections, exercises: [{ section: 'Floor', title: 'Hip opener', duration: 60, options: [{ steps: [] }] }] }
-  await page.getByPlaceholder(/Paste evening preset JSON/).fill(JSON.stringify(bad))
+  await page.getByPlaceholder(/Paste EveningFlow preset JSON/).fill(JSON.stringify(bad))
   await page.getByRole('button', { name: 'IMPORT PASTED' }).click()
   await expect(page.getByText('"Hip opener" option 1 has no title')).toBeVisible()
 })

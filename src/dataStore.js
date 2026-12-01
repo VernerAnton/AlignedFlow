@@ -272,6 +272,10 @@ export function resolveExercise(ex, choiceIndex) {
     duration: typeof opt.duration === "number" && opt.duration > 0 ? opt.duration : ex.duration,
     bilateral: opt.bilateral ?? ex.bilateral,
     timing: opt.timing ?? ex.timing,
+    // A tip written on the card covers every option; an option's own wins.
+    // An empty string counts as unset, as the builder leaves one behind.
+    subtitle: opt.subtitle || ex.subtitle,
+    note: opt.note || ex.note,
     choiceTitle: ex.title,
   };
 }
@@ -293,7 +297,10 @@ const STORE_KEYS  = { work: "alignedflow-work-presets", evening: "alignedflow-ev
 const SESSION_KEY = "alignedflow-session";
 
 export const KINDS = ["work", "evening"];
-export const KIND_LABELS = { work: "work", evening: "evening" };
+// What each mode is called on screen. Only display text: "work" and "evening"
+// stay the ids in storage, sync and exported files, which devices on older
+// builds and files already saved still read.
+export const KIND_LABELS = { work: "WorkFlow", evening: "EveningFlow" };
 
 // The body of a preset is everything except the id/name wrapper, so defaults
 // come straight from the shipped config.
@@ -568,6 +575,9 @@ function validateBody(kind, b) {
       if (!ex || typeof ex !== "object") return "An exercise is not an object";
       if (!ex.title) return `${where} has no title`;
       if (!ex.section) return `${where} has no section`;
+      for (const key of ["subtitle", "note"]) {
+        if (ex[key] != null && typeof ex[key] !== "string") return `${where} has a ${key} that is not text`;
+      }
       if (ex.variableLength != null && typeof ex.variableLength !== "boolean") return `${where} has a variableLength that is not true or false`;
       if (ex.maxDuration != null && !(typeof ex.maxDuration === "number" && ex.maxDuration > 0)) return `${where} has no valid maxDuration (seconds)`;
       if (ex.options != null) {
@@ -580,6 +590,9 @@ function validateBody(kind, b) {
           const at = `${where} option ${i + 1}`;
           if (!opt || typeof opt !== "object") return `${at} is not an object`;
           if (!opt.title) return `${at} has no title`;
+          for (const key of ["subtitle", "note"]) {
+            if (opt[key] != null && typeof opt[key] !== "string") return `${at} has a ${key} that is not text`;
+          }
           if (!Array.isArray(opt.steps)) return `${at} has no steps list`;
           const ownDuration = typeof opt.duration === "number" && opt.duration > 0;
           if (opt.duration != null && !ownDuration) return `${at} has no valid duration (seconds)`;
@@ -644,7 +657,7 @@ export function parseImport(kind, text) {
 
   // Explicitly tagged as the other mode — the whole point of the kind tag.
   if (raw.kind === `${other}-preset`) {
-    return { ok: false, error: `That's an ${KIND_LABELS[other]} preset. Import it from the ${KIND_LABELS[other]} builder.` };
+    return { ok: false, error: `That preset is for ${KIND_LABELS[other]}. Import it from the ${KIND_LABELS[other]} builder.` };
   }
 
   // A backup carries both modes; take only this one's.
@@ -684,10 +697,10 @@ export function parseImport(kind, text) {
 export function presetSchemaText(kind) {
   const d = defaultPresetBody(kind);
   const note = kind === "work"
-    ? `// AlignedFlow work preset. Paste a filled-in version of this into IMPORT.
+    ? `// AlignedFlow WorkFlow preset. Paste a filled-in version of this into IMPORT.
 // durations are MINUTES. loopsUntilShort only applies when microEnabled is true.
 // setsUntilLong counts sets per long break; with micro off a set is one focus block.`
-    : `// AlignedFlow evening preset. Paste a filled-in version of this into IMPORT.
+    : `// AlignedFlow EveningFlow preset. Paste a filled-in version of this into IMPORT.
 // duration is SECONDS, and for a bilateral exercise it covers BOTH sides.
 // Every exercise's "section" should match one of the section names above it.
 // Exercise ids are renumbered on import, so they need not be right.
@@ -698,7 +711,10 @@ export function presetSchemaText(kind) {
 // bilateral and timing — the card's apply to any it leaves out.
 // variableLength: true (optional, not with options) lets the length be set
 // when the card comes up, in 1-minute steps from 60 seconds up to maxDuration
-// (seconds, at most 1800 = 30 min). duration is the default it starts at.`;
+// (seconds, at most 1800 = 30 min). duration is the default it starts at.
+// subtitle and note (optional text, on a card or an option): a short line under
+// the title, and a tip shown after the steps. An option without its own uses
+// the card's.`;
   const example = kind === "work"
     ? { name: "Busy day", phases: d.phases, durations: d.durations, microEnabled: d.microEnabled,
         loopsUntilShort: d.loopsUntilShort, setsUntilLong: d.setsUntilLong,
@@ -719,8 +735,9 @@ export function presetSchemaText(kind) {
               steps: ["Kneel, sit back between the heels", "Lower onto forearms or the floor, only as far as is comfortable"] },
           ],
         }, {
-          id: 4, section: "Lying", title: "Box breathing", timing: "", duration: 600, variableLength: true, maxDuration: 1800,
+          id: 4, section: "Lying", title: "Box breathing", subtitle: "Wind down before sleep", timing: "", duration: 600, variableLength: true, maxDuration: 1800,
           steps: ["Lie on your back, one hand on the belly", "Inhale 4, hold 4, exhale 4, hold 4"],
+          note: "Stop and breathe normally if you feel light-headed.",
         }] };
   return `${note}\n\n${JSON.stringify(example, null, 2)}`;
 }
