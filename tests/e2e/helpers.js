@@ -45,7 +45,7 @@ export async function seed(page, body) {
 
 export async function openEvening(page) {
   await page.goto('/')
-  await page.getByRole('button', { name: 'EVENING', exact: true }).click()
+  await page.getByRole('button', { name: 'EVENINGFLOW', exact: true }).click()
   // Work mode fades out over the switch, START button and all.
   await expect(primary(page)).toHaveCount(1)
   await expect(primary(page)).toHaveText('PLAY')

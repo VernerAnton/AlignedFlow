@@ -3,6 +3,10 @@
 A Vite + React PWA: a workday posture timer (work mode) and an evening stretch
 routine (evening mode), each with its own builder for editing presets.
 
+On screen the modes are called **WorkFlow** and **EveningFlow** (`KIND_LABELS`
+in `src/dataStore.js`). In code, storage, sync and exported files they stay
+`work` and `evening` — renaming those would orphan saved presets and files.
+
 ## Bump the version when work ships
 
 `src/version.js` holds a single hand-maintained integer, `APP_VERSION`.

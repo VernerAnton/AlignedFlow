@@ -265,3 +265,141 @@ describe('variable-length cards', () => {
     expect(screen.queryByText(/Choice card — pick one move/)).toBeNull()
   })
 })
+
+describe('subtitle and note', () => {
+  const choiceCard = { ...lizard, title: 'Hip opener', subtitle: 'Pick one', note: 'Breathe.', options: [
+    { title: 'Pigeon', duration: 60, steps: ['shin'] },
+    { title: 'Hero', duration: 60, steps: ['kneel'], note: 'Own tip' },
+  ] }
+
+  it('carries the new name in the header', () => {
+    renderBuilder()
+    expect(screen.getByText('EveningFlow Builder')).toBeTruthy()
+  })
+
+  it('saves a subtitle and a note on an ordinary card', () => {
+    renderBuilder()
+    open('Plain')
+    fireEvent.change(screen.getByPlaceholderText('Optional — a short line under the title'), { target: { value: 'Easy one' } })
+    fireEvent.change(screen.getByPlaceholderText('Optional — a tip shown after the steps'), { target: { value: 'Go slow' } })
+    expect(savedCard(2)).toMatchObject({ subtitle: 'Easy one', note: 'Go slow' })
+  })
+
+  it('removes the field when it is cleared, rather than saving an empty string', () => {
+    renderBuilder({ exercises: [lizard, { ...plain, subtitle: 'Was here', note: 'Was here too' }] })
+    open('Plain')
+    fireEvent.change(screen.getByDisplayValue('Was here'), { target: { value: '' } })
+    fireEvent.change(screen.getByDisplayValue('Was here too'), { target: { value: '' } })
+    const card = savedCard(2)
+    expect('subtitle' in card && card.subtitle !== undefined).toBe(false)
+    expect('note' in card && card.note !== undefined).toBe(false)
+  })
+
+  it("labels a choice card's note as covering every option", () => {
+    renderBuilder({ exercises: [choiceCard, plain] })
+    open('Hip opener')
+    expect(screen.getByText('Note (for every option)')).toBeTruthy()
+  })
+
+  it("shows the card's text as the placeholder of an option that has none", () => {
+    renderBuilder({ exercises: [choiceCard, plain] })
+    open('Hip opener')                       // option 1 opens by default
+    expect(screen.getByPlaceholderText("Uses the card's: Pick one")).toBeTruthy()
+    expect(screen.getByPlaceholderText("Uses the card's: Breathe.")).toBeTruthy()
+  })
+
+  it("saves an option's own subtitle and note without touching the card's", () => {
+    renderBuilder({ exercises: [choiceCard, plain] })
+    open('Hip opener')
+    fireEvent.change(screen.getByPlaceholderText("Uses the card's: Pick one"), { target: { value: 'Classic' } })
+    fireEvent.change(screen.getByPlaceholderText("Uses the card's: Breathe."), { target: { value: 'Fold slowly' } })
+    const card = savedCard(1)
+    expect(card.options[0]).toMatchObject({ subtitle: 'Classic', note: 'Fold slowly' })
+    expect(card).toMatchObject({ subtitle: 'Pick one', note: 'Breathe.' })
+  })
+})
+
+describe('uneven sides and side names', () => {
+  const unevenToggle = () => screen.getByText('Different length per side')
+  const namesSelect = () => screen.getByRole('combobox', { name: 'Side names' })
+  const roller = { id: 3, section: 'Floor', title: 'Roller', timing: '', duration: 120, bilateral: true, steps: ['roll'] }
+
+  it('only appear on bilateral cards', () => {
+    renderBuilder()
+    open('Plain')
+    expect(screen.queryByText('Different length per side')).toBeNull()
+    fireEvent.click(screen.getByText('Bilateral'))
+    expect(screen.getByText('Different length per side')).toBeTruthy()
+  })
+
+  it('turning on a different length per side starts from the even split', () => {
+    renderBuilder({ exercises: [lizard, plain, roller] })
+    open('Roller')
+    fireEvent.click(unevenToggle())
+    expect(savedCard(3).sides).toEqual([60, 60])
+    expect(screen.getByText('Total (sec)')).toBeTruthy()
+  })
+
+  it('editing a side sets its length and makes the total their sum', () => {
+    renderBuilder({ exercises: [lizard, plain, { ...roller, sides: [60, 60] }] })
+    open('Roller')
+    const [first] = screen.getAllByDisplayValue('60')
+    commit(first, '90')
+    expect(savedCard(3)).toMatchObject({ sides: [90, 60], duration: 150 })
+  })
+
+  it('labels the side fields with the side names', () => {
+    renderBuilder({ exercises: [lizard, plain, { ...roller, sides: [90, 30], sideNames: ['Right', 'Left'] }] })
+    open('Roller')
+    expect(screen.getByText('Right (sec)')).toBeTruthy()
+    expect(screen.getByText('Left (sec)')).toBeTruthy()
+  })
+
+  it.each([
+    ['Right,Left', ['Right', 'Left']],
+    ['Left,Right', ['Left', 'Right']],
+  ])('names the sides %s', (value, expected) => {
+    renderBuilder({ exercises: [lizard, plain, roller] })
+    open('Roller')
+    fireEvent.change(namesSelect(), { target: { value } })
+    expect(savedCard(3).sideNames).toEqual(expected)
+  })
+
+  it('goes back to Side 1 / Side 2 by removing the names', () => {
+    renderBuilder({ exercises: [lizard, plain, { ...roller, sideNames: ['Right', 'Left'] }] })
+    open('Roller')
+    fireEvent.change(namesSelect(), { target: { value: '' } })
+    expect(savedCard(3).sideNames).toBeUndefined()
+  })
+
+  it('keeps custom names from an imported preset as a choice', () => {
+    renderBuilder({ exercises: [lizard, plain, { ...roller, sideNames: ['Front', 'Back'] }] })
+    open('Roller')
+    expect(namesSelect().value).toBe('Front,Back')
+    expect(screen.getByRole('option', { name: 'Front, then Back' })).toBeTruthy()
+  })
+
+  it('turning it off goes back to an even split', () => {
+    renderBuilder({ exercises: [lizard, plain, { ...roller, sides: [90, 30] }] })
+    open('Roller')
+    fireEvent.click(unevenToggle())
+    expect(savedCard(3).sides).toBeUndefined()
+  })
+
+  it('keeps the total of a variable card within its range', () => {
+    renderBuilder({ exercises: [lizard, plain, { ...roller, variableLength: true, maxDuration: 300, sides: [60, 60] }] })
+    open('Roller')
+    const [first] = screen.getAllByDisplayValue('60')
+    commit(first, '400')
+    expect(savedCard(3)).toMatchObject({ sides: [400, 60], duration: 300 })
+  })
+
+  it('are offered on a bilateral choice-card option', () => {
+    const card = { ...lizard, title: 'Hip opener', options: [{ title: 'Pigeon', duration: 120, bilateral: true, steps: ['shin'] }] }
+    renderBuilder({ exercises: [card, plain] })
+    open('Hip opener')                       // option 1 opens by default
+    fireEvent.click(unevenToggle())
+    fireEvent.change(namesSelect(), { target: { value: 'Right,Left' } })
+    expect(savedCard(1).options[0]).toMatchObject({ sides: [60, 60], sideNames: ['Right', 'Left'] })
+  })
+})
